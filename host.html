@@ -49,6 +49,38 @@
   .ebtns .save { background:linear-gradient(90deg,var(--acc),var(--acc2)); border:none; color:#fff; }
   .empty { text-align:center; color:var(--mut); font-size:14px; padding:24px; border:1px dashed var(--line); border-radius:14px; }
   .clear { display:block; margin:18px auto 0; background:none; border:1px solid var(--warn); color:var(--warn); border-radius:10px; padding:8px 16px; font-size:13px; cursor:pointer; }
+
+  /* --- session --- */
+  .sess { padding:14px 16px; }
+  .sess.live { border-color:rgba(52,211,153,0.45); background:linear-gradient(180deg,rgba(52,211,153,0.09),transparent 70%), var(--card); }
+  .live-row { display:flex; align-items:center; gap:12px; }
+  .dot { width:9px; height:9px; flex-shrink:0; border-radius:50%; background:var(--ok); box-shadow:0 0 0 0 rgba(52,211,153,0.6); animation:pulse 2s infinite; }
+  @keyframes pulse { 70% { box-shadow:0 0 0 8px rgba(52,211,153,0); } 100% { box-shadow:0 0 0 0 rgba(52,211,153,0); } }
+  .sess-meta { flex:1; min-width:0; }
+  .sess-name { font-size:16px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sess-sub { font-size:12px; color:var(--mut); margin-top:2px; }
+  .sess-sub .tag { color:var(--ok); font-weight:700; }
+  .end { background:none; border:1px solid var(--warn); color:var(--warn); border-radius:10px; padding:9px 14px; font-size:13px; font-weight:600; cursor:pointer; white-space:nowrap; }
+  .sess-off p { margin:0 0 12px; font-size:13px; color:var(--mut); }
+  .sess-off .startrow { display:flex; gap:10px; }
+  .sess-off .startrow input { flex:1; }
+  .sess-off .startrow button { width:auto; padding:12px 18px; white-space:nowrap; }
+  .off-note { text-align:center; color:var(--mut); font-size:14px; padding:26px 20px; border:1px dashed var(--line); border-radius:14px; line-height:1.5; }
+
+  /* --- past sessions --- */
+  .hitem { background:var(--card); border:1px solid var(--line); border-radius:12px; margin-bottom:9px; overflow:hidden; }
+  .hrow { display:flex; align-items:center; gap:10px; padding:10px 12px; }
+  .hrow .cap { width:26px; height:26px; flex-shrink:0; border-radius:8px; background:linear-gradient(135deg,#6b7280,#4b5563); display:flex; align-items:center; justify-content:center; font-size:13px; }
+  .hsongs { border-top:1px solid var(--line); background:var(--card2); padding:10px 12px; }
+  .hsongs .hs { display:flex; gap:8px; font-size:13px; padding:5px 0; border-bottom:1px solid rgba(58,44,92,0.5); }
+  .hsongs .hs:last-child { border-bottom:none; }
+  .hsongs .hs .i { color:var(--mut); min-width:20px; }
+  .hsongs .hs .n { flex:1; min-width:0; }
+  .hsongs .hs .who { color:var(--mut); }
+  .hsongs .hs.was-done .n { text-decoration:line-through; opacity:0.6; }
+  .hsongs .hs.was-del { opacity:0.45; }
+  .hsongs .hs .flag { color:var(--mut); font-size:11px; }
+  .hsongs .loading { color:var(--mut); font-size:13px; padding:4px 0; }
 </style>
 </head>
 <body>
@@ -61,53 +93,130 @@
     <button class="reload" id="reload">↻ Refresh</button>
   </div>
 
-  <div class="stats">
-    <div class="stat"><div class="l">In queue</div><div class="v" id="s-wait">0</div></div>
-    <div class="stat"><div class="l">Sung</div><div class="v" id="s-done">0</div></div>
-    <div class="stat"><div class="l">Total</div><div class="v" id="s-total">0</div></div>
-  </div>
+  <div class="card sess" id="sess"></div>
 
-  <div class="card">
-    <p class="ttl">+ Add a song</p>
-    <div class="grid3">
-      <input id="a-singer" placeholder="Singer" autocomplete="off" />
-      <input id="a-song" placeholder="Song title" autocomplete="off" />
-      <input id="a-artist" placeholder="Artist (optional)" autocomplete="off" />
+  <div id="livearea">
+    <div class="stats">
+      <div class="stat"><div class="l">In queue</div><div class="v" id="s-wait">0</div></div>
+      <div class="stat"><div class="l">Sung</div><div class="v" id="s-done">0</div></div>
+      <div class="stat"><div class="l">Total</div><div class="v" id="s-total">0</div></div>
     </div>
-    <button class="go" id="add">Add to queue</button>
-    <div class="msg" id="amsg"></div>
+
+    <div class="card">
+      <p class="ttl">+ Add a song</p>
+      <div class="grid3">
+        <input id="a-singer" placeholder="Singer" autocomplete="off" />
+        <input id="a-song" placeholder="Song title" autocomplete="off" />
+        <input id="a-artist" placeholder="Artist (optional)" autocomplete="off" />
+      </div>
+      <button class="go" id="add">Add to queue</button>
+      <div class="msg" id="amsg"></div>
+    </div>
+
+    <h2 class="qh">Queue</h2>
+    <div id="list"></div>
+    <button class="clear" id="clear">Clear entire queue</button>
+
+    <div id="delwrap" style="display:none">
+      <h2 class="qh" style="margin-top:28px">🗑 Recently deleted <span class="delcnt" id="delcnt"></span></h2>
+      <div id="dlist"></div>
+      <button class="clear" id="purgeall">Empty recently deleted</button>
+    </div>
   </div>
 
-  <h2 class="qh">Queue</h2>
-  <div id="list"></div>
-  <button class="clear" id="clear">Clear entire queue</button>
+  <div id="offarea" style="display:none">
+    <div class="off-note">
+      No session is running.<br />
+      Start one above — guests can't add songs until you do.
+    </div>
+  </div>
 
-  <div id="delwrap" style="display:none">
-    <h2 class="qh" style="margin-top:28px">🗑 Recently deleted <span class="delcnt" id="delcnt"></span></h2>
-    <div id="dlist"></div>
-    <button class="clear" id="purgeall">Empty recently deleted</button>
+  <div id="histwrap" style="display:none">
+    <h2 class="qh" style="margin-top:32px">📼 Past sessions <span class="delcnt" id="histcnt"></span></h2>
+    <div id="hlist"></div>
   </div>
 </div>
 
 <script>
   var API = '/api/queue';
   var editing = null;
-  var state = { queue: [], deleted: [] };
+  var state = { session: null, queue: [], deleted: [], history: [] };
+  var open = {};      // session id -> expanded in the Past sessions list
+  var archives = {};  // session id -> its full song list, once fetched
   function esc(s){return (s||'').replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
 
-  function render(data){
-    var queue = Array.isArray(data) ? data : ((data && data.queue) || []);
-    var deleted = (data && !Array.isArray(data) && data.deleted) || [];
-    state.queue = queue; state.deleted = deleted;
+  function fmtTime(ts){ return new Date(ts).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}); }
+  function fmtDate(ts){ return new Date(ts).toLocaleDateString([], {month:'short', day:'numeric'}); }
+  function fmtSince(ts){
+    var m = Math.max(0, Math.round((Date.now()-ts)/60000));
+    if(m < 60) return m + 'm';
+    return Math.floor(m/60) + 'h ' + (m%60) + 'm';
+  }
 
+  function render(data){
+    if(data && data.error) return;  // e.g. a rejected add — leave the view alone
+    state.session = (data && data.session) || null;
+    state.queue = (data && data.queue) || [];
+    state.deleted = (data && data.deleted) || [];
+    state.history = (data && data.history) || [];
+
+    renderSession();
+    renderQueue();
+    renderDeleted();
+    renderHistory();
+  }
+
+  function renderSession(){
+    var s = state.session;
+    var box = document.getElementById('sess');
+    document.getElementById('livearea').style.display = s ? 'block' : 'none';
+    document.getElementById('offarea').style.display = s ? 'none' : 'block';
+
+    if(s){
+      box.className = 'card sess live';
+      var sung = state.queue.filter(function(x){return x.done;}).length;
+      box.innerHTML = '<div class="live-row">'
+        + '<div class="dot"></div>'
+        + '<div class="sess-meta">'
+          + '<div class="sess-name">'+esc(s.name)+'</div>'
+          + '<div class="sess-sub"><span class="tag">LIVE</span> · started '+fmtTime(s.startedAt)+' ('+fmtSince(s.startedAt)+') · '
+            + state.queue.length+' song'+(state.queue.length===1?'':'s')+' · '+sung+' sung</div>'
+        + '</div>'
+        + '<button class="act" data-act="rename" title="Rename session">✎</button>'
+        + '<button class="end" data-act="end">End session</button>'
+      + '</div>';
+      return;
+    }
+
+    // Keep whatever the host was typing when the 6s poll re-renders.
+    var prev = document.getElementById('s-name');
+    var typed = prev ? prev.value : '';
+    var hadFocus = prev && document.activeElement === prev;
+
+    box.className = 'card sess';
+    box.innerHTML = '<div class="sess-off">'
+      + '<p>No session running. Start one to open the queue for guests.</p>'
+      + '<div class="startrow">'
+        + '<input id="s-name" placeholder="Session name (optional)" autocomplete="off" />'
+        + '<button class="go" data-act="start">▶ Start session</button>'
+      + '</div>'
+    + '</div>';
+
+    var next = document.getElementById('s-name');
+    next.value = typed;
+    if(hadFocus) next.focus();
+  }
+
+  function renderQueue(){
+    var queue = state.queue;
     var wait = queue.filter(function(x){return !x.done;}).length;
     document.getElementById('s-wait').textContent = wait;
     document.getElementById('s-done').textContent = queue.length - wait;
     document.getElementById('s-total').textContent = queue.length;
 
     var box = document.getElementById('list');
-    if(!queue.length){ box.innerHTML = '<div class="empty">Queue is empty.</div>'; }
-    else box.innerHTML = queue.map(function(x,i){
+    if(!queue.length){ box.innerHTML = '<div class="empty">Queue is empty.</div>'; return; }
+    box.innerHTML = queue.map(function(x,i){
       if(editing === x.id){
         return '<div class="edit">'
           + '<div class="g">'
@@ -136,11 +245,10 @@
         + '<button class="act" data-act="del" data-id="'+x.id+'" title="Remove">🗑</button>'
       + '</div>';
     }).join('');
-
-    renderDeleted(deleted);
   }
 
-  function renderDeleted(deleted){
+  function renderDeleted(){
+    var deleted = state.deleted;
     var wrap = document.getElementById('delwrap');
     var box = document.getElementById('dlist');
     if(!deleted.length){ wrap.style.display='none'; box.innerHTML=''; return; }
@@ -157,6 +265,57 @@
         + '<button class="act" data-act="purge" data-id="'+x.id+'" title="Delete permanently">✕</button>'
       + '</div>';
     }).join('');
+  }
+
+  function renderHistory(){
+    var hist = state.history;
+    var wrap = document.getElementById('histwrap');
+    var box = document.getElementById('hlist');
+    if(!hist.length){ wrap.style.display='none'; box.innerHTML=''; return; }
+    wrap.style.display='block';
+    document.getElementById('histcnt').textContent = '· ' + hist.length;
+    box.innerHTML = hist.map(function(h){
+      var span = fmtDate(h.startedAt) + ' · ' + fmtTime(h.startedAt) + '–' + fmtTime(h.endedAt);
+      var counts = h.total + ' song' + (h.total===1?'':'s') + ' · ' + h.sung + ' sung'
+        + (h.removed ? ' · ' + h.removed + ' removed' : '');
+      return '<div class="hitem">'
+        + '<div class="hrow">'
+          + '<div class="cap">📼</div>'
+          + '<div class="meta">'
+            + '<div class="t">'+esc(h.name)+'</div>'
+            + '<div class="s">'+span+' · '+counts+'</div>'
+          + '</div>'
+          + '<button class="act" data-act="toggle" data-id="'+h.id+'" title="Show songs">'+(open[h.id]?'▴':'▾')+'</button>'
+          + '<button class="act" data-act="delhist" data-id="'+h.id+'" title="Delete permanently">🗑</button>'
+        + '</div>'
+        + (open[h.id] ? '<div class="hsongs">'+archiveHtml(h.id)+'</div>' : '')
+      + '</div>';
+    }).join('');
+  }
+
+  function archiveHtml(id){
+    var songs = archives[id];
+    if(!songs) return '<div class="loading">Loading…</div>';
+    if(!songs.length) return '<div class="loading">No songs in this session.</div>';
+    var n = 0;
+    return songs.map(function(x){
+      var cls = 'hs' + (x.done ? ' was-done' : '') + (x.deleted ? ' was-del' : '');
+      if(!x.deleted) n++;
+      return '<div class="'+cls+'">'
+        + '<span class="i">'+(x.deleted ? '—' : n)+'</span>'
+        + '<span class="n">'+esc(x.song)+(x.artist?' <span class="who">· '+esc(x.artist)+'</span>':'')
+          + ' <span class="who">— '+esc(x.singer)+'</span></span>'
+        + (x.deleted ? '<span class="flag">removed</span>' : (x.done ? '<span class="flag">✓</span>' : ''))
+      + '</div>';
+    }).join('');
+  }
+
+  function loadArchive(id){
+    if(archives[id]) { renderHistory(); return; }
+    fetch(API + '?archive=' + encodeURIComponent(id))
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(d){ archives[id] = (d && d.songs) || []; renderHistory(); })
+      .catch(function(){ archives[id] = []; renderHistory(); });
   }
 
   function load(){ fetch(API).then(function(r){return r.json();}).then(render).catch(function(){}); }
@@ -188,12 +347,38 @@
     if(confirm('Permanently empty the recently-deleted list? This cannot be undone.')) api('DELETE',{action:'purgeAll'});
   });
 
+  // Start / end / rename the session.
+  document.getElementById('sess').addEventListener('click', function(e){
+    var btn = e.target.closest('button[data-act]'); if(!btn) return;
+    var act = btn.getAttribute('data-act');
+
+    if(act==='start'){
+      var name = document.getElementById('s-name').value.trim();
+      api('PATCH',{action:'startSession', name:name});
+      return;
+    }
+    if(act==='end'){
+      var s = state.session; if(!s) return;
+      var n = state.queue.length;
+      if(!confirm('End "'+s.name+'"?\n\nThe queue'+(n?' ('+n+' song'+(n===1?'':'s')+')':'')+' is cleared and the whole session is saved under "Past sessions".')) return;
+      api('PATCH',{action:'endSession'});
+      return;
+    }
+    if(act==='rename'){
+      var cur = state.session; if(!cur) return;
+      var name = prompt('Session name:', cur.name);
+      if(name === null) return;
+      api('PATCH',{action:'renameSession', name:name.trim()});
+      return;
+    }
+  });
+
   function onAction(e){
     var btn = e.target.closest('button[data-act]'); if(!btn || btn.disabled) return;
     var id = btn.getAttribute('data-id'), act = btn.getAttribute('data-act');
 
-    if(act==='edit'){ editing=id; render(state); return; }
-    if(act==='cancel'){ editing=null; render(state); return; }
+    if(act==='edit'){ editing=id; renderQueue(); return; }
+    if(act==='cancel'){ editing=null; renderQueue(); return; }
     if(act==='save'){
       var s=document.getElementById('e-singer').value.trim();
       var so=document.getElementById('e-song').value.trim();
@@ -228,10 +413,23 @@
       if(!confirm('Permanently delete '+dl+'? This cannot be undone.')) return;
       api('DELETE',{action:'purge',id:id}); return;
     }
+    if(act==='toggle'){
+      if(open[id]) { delete open[id]; renderHistory(); }
+      else { open[id]=true; loadArchive(id); renderHistory(); }
+      return;
+    }
+    if(act==='delhist'){
+      var h=state.history.find(function(x){return x.id===id;});
+      var hl = h ? '"'+h.name+'"' : 'this session';
+      if(!confirm('Permanently delete '+hl+' and its songs? This cannot be undone.')) return;
+      delete open[id]; delete archives[id];
+      api('DELETE',{action:'purgeSession',id:id}); return;
+    }
   }
 
   document.getElementById('list').addEventListener('click', onAction);
   document.getElementById('dlist').addEventListener('click', onAction);
+  document.getElementById('hlist').addEventListener('click', onAction);
 
   load();
   setInterval(function(){ if(!editing) load(); }, 6000);

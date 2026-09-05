@@ -9,7 +9,12 @@ const redis = new Redis({
 
 const QUEUE_KEY = 'karaoke:queue';
 const DELETED_KEY = 'karaoke:deleted';
+const SESSION_KEY = 'karaoke:session';   // the session running right now, or null
+const HISTORY_KEY = 'karaoke:history';   // lightweight summaries of past sessions
+const ARCHIVE_KEY = 'karaoke:archive:';  // + session id -> that session's full songs
+
 const DELETED_MAX = 100; // keep the most recent N deletions for recovery
+const HISTORY_MAX = 30;  // keep the most recent N finished sessions
 
 async function readList(key) {
   try {
@@ -20,8 +25,17 @@ async function readList(key) {
   }
 }
 
-async function writeList(key, list) {
-  await redis.set(key, list);
+async function readObj(key) {
+  try {
+    const obj = await redis.get(key);
+    return obj && typeof obj === 'object' && !Array.isArray(obj) ? obj : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function write(key, value) {
+  await redis.set(key, value);
 }
 
 function body(req) {
@@ -39,6 +53,31 @@ function clean(s, max) {
   return String(s == null ? '' : s).trim().slice(0, max || 120);
 }
 
+function newId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+}
+
+function defaultSessionName(when) {
+  const d = new Date(when);
+  const month = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()];
+  return 'Karaoke Night — ' + month + ' ' + d.getDate();
+}
+
+// A finished session keeps a small summary in the history list; its songs live
+// under their own key so the host console's polling stays cheap.
+function summarize(session, songs) {
+  const kept = songs.filter((x) => !x.deleted);
+  return {
+    id: session.id,
+    name: session.name,
+    startedAt: session.startedAt,
+    endedAt: session.endedAt,
+    total: kept.length,
+    sung: kept.filter((x) => x.done).length,
+    removed: songs.length - kept.length,
+  };
+}
+
 module.exports = async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');
@@ -54,22 +93,79 @@ module.exports = async (req, res) => {
 
   let queue = await readList(QUEUE_KEY);
   let deleted = await readList(DELETED_KEY);
+  let history = await readList(HISTORY_KEY);
+  let session = await readObj(SESSION_KEY);
 
-  const send = (status) => res.status(status || 200).json({ queue, deleted });
+  // Songs that predate the sessions feature (or any stray leftovers) get
+  // adopted into a session, so nothing is ever stranded outside one.
+  if (!session && (queue.length || deleted.length)) {
+    session = { id: newId(), name: defaultSessionName(Date.now()), startedAt: Date.now() };
+    await write(SESSION_KEY, session);
+  }
 
-  if (req.method === 'GET') { send(); return; }
+  const send = (status) =>
+    res.status(status || 200).json({ session, queue, deleted, history });
+
+  // Roll the running session into the archive and leave a clean slate behind.
+  async function endSession() {
+    if (!session) return;
+    const finished = Object.assign({}, session, { endedAt: Date.now() });
+    const songs = queue
+      .map((x) => Object.assign({}, x))
+      .concat(deleted.map((x) => Object.assign({}, x, { deleted: true })));
+
+    await write(ARCHIVE_KEY + finished.id, { session: finished, songs: songs });
+    history = [summarize(finished, songs)].concat(history).slice(0, HISTORY_MAX);
+
+    queue = [];
+    deleted = [];
+    session = null;
+    await write(HISTORY_KEY, history);
+    await write(QUEUE_KEY, queue);
+    await write(DELETED_KEY, deleted);
+    await write(SESSION_KEY, null);
+  }
+
+  if (req.method === 'GET') {
+    const params = new URL(req.url, 'http://x').searchParams;
+
+    // ?archive=<id> replays one finished session's full song list.
+    const archiveId = params.get('archive');
+    if (archiveId) {
+      const archive = await readObj(ARCHIVE_KEY + archiveId);
+      if (!archive) { res.status(404).json({ error: 'session not found' }); return; }
+      res.status(200).json(archive);
+      return;
+    }
+
+    // ?state=1 is the guest page's cheap poll: is a session running, and how
+    // long is the line? No need to ship every song to every phone.
+    if (params.get('state')) {
+      res.status(200).json({
+        session: session,
+        waiting: queue.filter((x) => !x.done).length,
+        total: queue.length,
+      });
+      return;
+    }
+
+    send();
+    return;
+  }
 
   if (req.method === 'POST') {
     const b = await body(req);
+    if (!session) { res.status(409).json({ error: 'no active session' }); return; }
     const singer = clean(b.singer, 60);
     const song = clean(b.song, 120);
     const artist = clean(b.artist, 80);
     if (!singer || !song) { res.status(400).json({ error: 'singer and song required' }); return; }
     queue.push({
-      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      id: newId(),
+      sessionId: session.id,
       singer, song, artist, done: false
     });
-    await writeList(QUEUE_KEY, queue);
+    await write(QUEUE_KEY, queue);
     send();
     return;
   }
@@ -77,13 +173,43 @@ module.exports = async (req, res) => {
   if (req.method === 'PATCH') {
     const b = await body(req);
 
+    if (b.action === 'startSession') {
+      // Starting while one is already running archives the old one first.
+      await endSession();
+      const startedAt = Date.now();
+      session = {
+        id: newId(),
+        name: clean(b.name, 80) || defaultSessionName(startedAt),
+        startedAt: startedAt,
+      };
+      await write(SESSION_KEY, session);
+      send();
+      return;
+    }
+
+    if (b.action === 'endSession') {
+      await endSession();
+      send();
+      return;
+    }
+
+    if (b.action === 'renameSession') {
+      if (!session) { send(409); return; }
+      session = Object.assign({}, session, {
+        name: clean(b.name, 80) || defaultSessionName(session.startedAt),
+      });
+      await write(SESSION_KEY, session);
+      send();
+      return;
+    }
+
     if (b.action === 'reorder' && Array.isArray(b.order)) {
       const map = {};
       queue.forEach((x) => (map[x.id] = x));
       const next = b.order.map((id) => map[id]).filter(Boolean);
       queue.forEach((x) => { if (!b.order.includes(x.id)) next.push(x); });
       queue = next;
-      await writeList(QUEUE_KEY, queue);
+      await write(QUEUE_KEY, queue);
       send();
       return;
     }
@@ -94,8 +220,8 @@ module.exports = async (req, res) => {
         const item = deleted.splice(idx, 1)[0];
         delete item.deletedAt;
         queue.push(item);
-        await writeList(QUEUE_KEY, queue);
-        await writeList(DELETED_KEY, deleted);
+        await write(QUEUE_KEY, queue);
+        await write(DELETED_KEY, deleted);
       }
       send();
       return;
@@ -107,7 +233,7 @@ module.exports = async (req, res) => {
     if (b.singer != null) item.singer = clean(b.singer, 60);
     if (b.song != null) item.song = clean(b.song, 120);
     if (b.artist != null) item.artist = clean(b.artist, 80);
-    await writeList(QUEUE_KEY, queue);
+    await write(QUEUE_KEY, queue);
     send();
     return;
   }
@@ -115,10 +241,19 @@ module.exports = async (req, res) => {
   if (req.method === 'DELETE') {
     const b = await body(req);
 
+    // Permanently drop one finished session and everything it held.
+    if (b.action === 'purgeSession' && b.id) {
+      history = history.filter((x) => x.id !== b.id);
+      await write(HISTORY_KEY, history);
+      try { await redis.del(ARCHIVE_KEY + b.id); } catch (e) { /* already gone */ }
+      send();
+      return;
+    }
+
     // Permanently empty the recently-deleted bin.
     if (b.action === 'purgeAll') {
       deleted = [];
-      await writeList(DELETED_KEY, deleted);
+      await write(DELETED_KEY, deleted);
       send();
       return;
     }
@@ -126,7 +261,7 @@ module.exports = async (req, res) => {
     // Permanently remove a single entry from the recently-deleted bin.
     if (b.action === 'purge' && b.id) {
       deleted = deleted.filter((x) => x.id !== b.id);
-      await writeList(DELETED_KEY, deleted);
+      await write(DELETED_KEY, deleted);
       send();
       return;
     }
@@ -136,8 +271,8 @@ module.exports = async (req, res) => {
       const stamped = queue.map((x) => Object.assign({}, x, { deletedAt: Date.now() }));
       deleted = stamped.reverse().concat(deleted).slice(0, DELETED_MAX);
       queue = [];
-      await writeList(QUEUE_KEY, queue);
-      await writeList(DELETED_KEY, deleted);
+      await write(QUEUE_KEY, queue);
+      await write(DELETED_KEY, deleted);
       send();
       return;
     }
@@ -148,8 +283,8 @@ module.exports = async (req, res) => {
       const item = Object.assign({}, queue.splice(idx, 1)[0], { deletedAt: Date.now() });
       deleted.unshift(item);
       deleted = deleted.slice(0, DELETED_MAX);
-      await writeList(QUEUE_KEY, queue);
-      await writeList(DELETED_KEY, deleted);
+      await write(QUEUE_KEY, queue);
+      await write(DELETED_KEY, deleted);
     }
     send();
     return;

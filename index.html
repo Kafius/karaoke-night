@@ -36,6 +36,12 @@
   .done .t { text-decoration:line-through; }
   .empty { text-align:center; color:var(--mut); font-size:14px; padding:24px; border:1px dashed var(--line); border-radius:14px; }
   .reload { background:none; border:1px solid var(--line); color:var(--mut); border-radius:10px; padding:6px 12px; font-size:13px; cursor:pointer; }
+  .live { display:inline-flex; align-items:center; gap:7px; margin-top:12px; font-size:13px; color:var(--mut); background:var(--card); border:1px solid var(--line); border-radius:999px; padding:6px 14px; }
+  .live .dot { width:7px; height:7px; border-radius:50%; background:var(--ok); box-shadow:0 0 0 0 rgba(52,211,153,0.6); animation:pulse 2s infinite; }
+  @keyframes pulse { 70% { box-shadow:0 0 0 7px rgba(52,211,153,0); } 100% { box-shadow:0 0 0 0 rgba(52,211,153,0); } }
+  .closed { text-align:center; color:var(--mut); font-size:15px; line-height:1.6; padding:32px 20px; border:1px dashed var(--line); border-radius:18px; }
+  .closed .big { font-size:34px; display:block; margin-bottom:10px; }
+  .closed strong { color:var(--txt); font-weight:700; display:block; margin-bottom:6px; font-size:17px; }
 </style>
 </head>
 <body>
@@ -43,10 +49,11 @@
   <div class="hero">
     <span class="mic">🎤</span>
     <h1>Karaoke Night</h1>
-    <p>Add your song and we'll call you up when it's your turn!</p>
+    <p id="tagline">Add your song and we'll call you up when it's your turn!</p>
+    <div class="live" id="live" style="display:none"><span class="dot"></span><span id="livetxt"></span></div>
   </div>
 
-  <div class="card">
+  <div class="card" id="form" style="display:none">
     <div class="field">
       <label>Your name</label>
       <input id="singer" placeholder="e.g. Sam" autocomplete="off" />
@@ -64,10 +71,41 @@
     <button class="primary" id="add">Add me to the queue</button>
     <div class="msg" id="msg"></div>
   </div>
+
+  <div class="closed" id="closed" style="display:none">
+    <span class="big">🎶</span>
+    <strong>No session running right now</strong>
+    Hang tight — the host hasn't opened tonight's queue yet.<br />
+    This page will update on its own once they do.
+  </div>
 </div>
 
 <script>
   var API = '/api/queue';
+  var live = false;
+
+  function paint(s){
+    var open = !!(s && s.session);
+    live = open;
+    document.getElementById('form').style.display = open ? 'block' : 'none';
+    document.getElementById('closed').style.display = open ? 'none' : 'block';
+    document.getElementById('live').style.display = open ? 'inline-flex' : 'none';
+    document.getElementById('tagline').textContent = open
+      ? "Add your song and we'll call you up when it's your turn!"
+      : 'The queue opens when the host starts the session.';
+    if(open){
+      var n = s.waiting || 0;
+      document.getElementById('livetxt').textContent =
+        s.session.name + ' · ' + (n ? n + ' waiting' : 'no one waiting yet');
+    }
+  }
+
+  function poll(){
+    fetch(API + '?state=1')
+      .then(function(r){ return r.json(); })
+      .then(paint)
+      .catch(function(){});
+  }
 
   document.getElementById('add').addEventListener('click', function(){
     var btn = this;
@@ -78,17 +116,28 @@
     if(!singer || !song){ msg.style.color='#f87171'; msg.textContent='Add your name and a song first.'; return; }
     btn.disabled = true;
     fetch(API, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({singer:singer,song:song,artist:artist}) })
-      .then(function(r){return r.json();})
-      .then(function(data){
-        var queue = Array.isArray(data) ? data : ((data && data.queue) || []);
+      .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, status:r.status, data:d}; }); })
+      .then(function(res){
+        btn.disabled = false;
+        if(res.status === 409){
+          // The host ended the session between page load and submit.
+          msg.style.color='#f87171'; msg.textContent='The session just closed — hold that thought!';
+          paint({ session:null });
+          return;
+        }
+        if(!res.ok){ msg.style.color='#f87171'; msg.textContent='Something went wrong — try again.'; return; }
+        var queue = res.data.queue || [];
         document.getElementById('song').value=''; document.getElementById('artist').value='';
         var pos = queue.filter(function(x){return !x.done;}).length;
         msg.style.color='#34d399'; msg.textContent='✓ You\'re in! Position '+pos+'.';
-        btn.disabled=false;
+        paint({ session: res.data.session, waiting: pos });
         setTimeout(function(){ msg.textContent=''; }, 4000);
       })
       .catch(function(){ msg.style.color='#f87171'; msg.textContent='Something went wrong — try again.'; btn.disabled=false; });
   });
+
+  poll();
+  setInterval(poll, 10000);
 </script>
 </body>
 </html>

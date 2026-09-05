@@ -5,7 +5,25 @@ manages everything from a control panel. The queue is shared across all phones.
 
 ## Pages
 - `/`      → guest song request page (this is what the QR code points to)
-- `/host`  → host console: add, edit, remove, reorder, mark sung, clear
+- `/host`  → host console: start/end the session, add, edit, remove, reorder,
+             mark sung, clear
+
+## Sessions
+Each karaoke night is a **session**, started and ended from the host console —
+no more clearing the queue by hand between events.
+
+- **Start session** opens the queue. Until you do, the guest page shows a
+  "no session running" screen and the API refuses new songs, so nobody can
+  add to a queue you haven't opened.
+- **End session** archives the whole night — every song, including ones you
+  marked sung or deleted — and leaves the queue empty for next time.
+- Past sessions are listed on the host console. Expand one to see its full set
+  list, or delete it permanently. The most recent 30 are kept.
+- Starting a session while one is running archives the old one first, so you
+  can never lose a night by mis-clicking.
+
+Sessions are named (defaults to `Karaoke Night — Sep 4`) and can be renamed
+live with the ✎ button.
 
 ## Deploy to Vercel (~2 min, free)
 
@@ -38,4 +56,14 @@ and survives redeploys/idle. One-time setup:
 3. Redeploy (or `vercel deploy --prod`) so the function picks up the vars.
 
 For local dev, run `vercel env pull .env.local` to pull those vars, then
-`vercel dev`. The queue lives under the Redis key `karaoke:queue`.
+`vercel dev`.
+
+Redis keys:
+
+| Key                    | Holds                                             |
+| ---------------------- | ------------------------------------------------- |
+| `karaoke:queue`        | the live queue                                     |
+| `karaoke:deleted`      | recently-deleted songs, restorable                 |
+| `karaoke:session`      | the session running right now, or `null`           |
+| `karaoke:history`      | summaries of finished sessions (newest first)      |
+| `karaoke:archive:<id>` | one finished session's full song list              |
