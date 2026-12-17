@@ -97,6 +97,20 @@
   .hsongs .hs.was-del { opacity:0.45; }
   .hsongs .hs .flag { color:var(--mut); font-size:11px; }
   .hsongs .loading { color:var(--mut); font-size:13px; padding:4px 0; }
+
+  /* --- printable QR sign --- */
+  .printsign { display:none; }
+  @media print {
+    @page { margin:0.5in; }
+    body { background:#fff !important; color:#1c1530; padding:0; min-height:0; }
+    .wrap { display:none !important; }
+    .printsign { display:block; text-align:center; padding-top:24px; }
+    .printsign h1 { font-size:44px; margin:0; color:#7c2db8; }
+    .printsign h2 { font-size:26px; margin:10px 0 28px; font-weight:600; }
+    .printsign img { width:62%; max-width:420px; }
+    .printsign p { font-size:22px; margin:22px 0 6px; font-weight:700; }
+    .printsign .u { font-size:16px; color:#6b6480; }
+  }
 </style>
 </head>
 <body>
@@ -186,12 +200,21 @@
   </div>
 </div>
 
+<!-- Printable QR sign: hidden on screen, the only thing on the page when printed. -->
+<div class="printsign" id="printsign">
+  <h1>🎤 Karaoke Night</h1>
+  <h2 id="p-name"></h2>
+  <img id="p-qr" alt="" />
+  <p>Scan to add your song</p>
+  <div class="u" id="p-url"></div>
+</div>
+
 <script>
   var API = '/api/queue';
   var CODE = (new URLSearchParams(location.search).get('s') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   var editing = null;
   var state = { session: null, queue: [], deleted: [], history: [], live: [] };
-  var open = {};      // session id -> expanded in the Past sessions list
+  var expanded = {};  // session id -> expanded in the Past sessions list
   var archives = {};  // session id -> its full song list, once fetched
   function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
   function $(id){ return document.getElementById(id); }
@@ -248,10 +271,10 @@
             + '<div class="t">'+esc(h.name)+'</div>'
             + '<div class="s">'+span+' · '+counts+'</div>'
           + '</div>'
-          + '<button class="act" data-act="toggle" data-id="'+esc(h.id)+'" title="Show songs">'+(open[h.id]?'▴':'▾')+'</button>'
+          + '<button class="act" data-act="toggle" data-id="'+esc(h.id)+'" title="Show songs">'+(expanded[h.id]?'▴':'▾')+'</button>'
           + '<button class="act" data-act="delhist" data-id="'+esc(h.id)+'" title="Delete permanently">🗑</button>'
         + '</div>'
-        + (open[h.id] ? '<div class="hsongs">'+archiveHtml(h.id)+'</div>' : '')
+        + (expanded[h.id] ? '<div class="hsongs">'+archiveHtml(h.id)+'</div>' : '')
       + '</div>';
     }).join('');
   }
@@ -440,19 +463,15 @@
     else prompt('Copy this link:', url);
   });
 
-  // A one-page sign with the QR code, for a table or the wall.
+  // A one-page sign with the QR code, for a table or the wall. It's part of
+  // this page (hidden on screen, shown only when printing), so there's no
+  // pop-up for a browser to block.
   $('g-print').addEventListener('click', function(){
     var s = state.session; if(!s) return;
-    var w = window.open('', '_blank'); if(!w) return;
-    var url = guestUrl(CODE);
-    w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>'+esc(s.name)+'</title>'
-      + '<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;text-align:center;color:#1c1530;padding:48px 24px;margin:0}'
-      + 'h1{font-size:44px;margin:0;color:#7c2db8}h2{font-size:26px;margin:10px 0 28px;font-weight:600}'
-      + 'img{width:62%;max-width:420px}p{font-size:22px;margin:22px 0 6px;font-weight:700}.u{font-size:16px;color:#6b6480;font-weight:400}</style></head>'
-      + '<body><h1>🎤 Karaoke Night</h1><h2>'+esc(s.name)+'</h2>'
-      + '<img src="'+location.origin+'/api/qr?s='+encodeURIComponent(CODE)+'" onload="setTimeout(function(){print()},200)">'
-      + '<p>Scan to add your song</p><div class="u">or go to '+esc(url)+'</div></body></html>');
-    w.document.close();
+    $('p-name').textContent = s.name;
+    var img = $('p-qr');
+    if(img.complete && img.naturalWidth) window.print();
+    else img.onload = function(){ img.onload = null; window.print(); };
   });
 
   // End / rename the session.
@@ -517,15 +536,15 @@
       api('DELETE',{action:'purge',id:id}); return;
     }
     if(act==='toggle'){
-      if(open[id]) { delete open[id]; renderHistory(); }
-      else { open[id]=true; loadArchive(id); renderHistory(); }
+      if(expanded[id]) { delete expanded[id]; renderHistory(); }
+      else { expanded[id]=true; loadArchive(id); renderHistory(); }
       return;
     }
     if(act==='delhist'){
       var h=state.history.find(function(x){return x.id===id;});
       var hl = h ? '"'+h.name+'"' : 'this session';
       if(!confirm('Permanently delete '+hl+' and its songs? This cannot be undone.')) return;
-      delete open[id]; delete archives[id];
+      delete expanded[id]; delete archives[id];
       api('DELETE',{action:'purgeSession',id:id}); return;
     }
   }
@@ -541,6 +560,8 @@
     $('g-url').textContent = guestUrl(CODE).replace(/^https?:\/\//, '');
     $('g-code').textContent = CODE;
     $('g-qr').src = '/api/qr?s=' + encodeURIComponent(CODE);
+    $('p-qr').src = '/api/qr?s=' + encodeURIComponent(CODE);
+    $('p-url').textContent = 'or go to ' + guestUrl(CODE).replace(/^https?:\/\//, '');
   } else {
     $('overview').style.display = 'block';
   }
