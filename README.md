@@ -5,22 +5,29 @@ manages everything from a control panel. The queue is shared across all phones.
 
 ## Pages
 - `/`      → guest song request page (this is what the QR code points to)
-- `/host`  → host console: start/end the session, add, edit, remove, reorder,
+- `/host`  → host console: start/end sessions; in a session: add, edit, remove, reorder,
              mark sung, clear
 
 ## Sessions
-Each karaoke night is a **session**, started and ended from the host console —
-no more clearing the queue by hand between events.
+Each karaoke night is a **session**, started and ended from the host console.
+You can run **several sessions at once** (different rooms, venues or parties);
+each one has its own queue, its own guest link and its own QR code.
 
-- **Start session** opens the queue. Until you do, the guest page shows a
-  "no session running" screen and the API refuses new songs, so nobody can
-  add to a queue you haven't opened.
-- **End session** archives the whole night — every song, including ones you
-  marked sung or deleted — and leaves the queue empty for next time.
-- Past sessions are listed on the host console. Expand one to see its full set
-  list, or delete it permanently. The most recent 30 are kept.
-- Starting a session while one is running archives the old one first, so you
-  can never lose a night by mis-clicking.
+- `/host` lists every live session and your past sessions. **Start session**
+  creates a new one and opens its console at `/host?s=CODE`.
+- Every session gets a 5-character code. Guests join it at `/?s=CODE`; the
+  session console shows that link, a QR code (`/api/qr?s=CODE`) and a
+  **Print sign** button for a printable QR sign.
+- The plain guest URL (`/`, used by the printed table cards) still works: with
+  one session running it joins that one; with several it asks the guest to
+  pick. For cards tied to one session, run
+  `node scripts/make-table-cards.js https://YOUR-APP.vercel.app/?s=CODE`.
+- **End session** archives that night — every song, including ones marked sung
+  or deleted — and leaves other running sessions alone.
+- Past sessions are listed on `/host`. Expand one to see its full set list, or
+  delete it permanently. The most recent 30 are kept.
+- Each change touches one song with a single Redis command, so guests adding
+  songs at the same moment never overwrite each other.
 
 Sessions are named (defaults to `Karaoke Night — Sep 4`) and can be renamed
 live with the ✎ button.
@@ -60,10 +67,16 @@ For local dev, run `vercel env pull .env.local` to pull those vars, then
 
 Redis keys:
 
-| Key                    | Holds                                             |
-| ---------------------- | ------------------------------------------------- |
-| `karaoke:queue`        | the live queue                                     |
-| `karaoke:deleted`      | recently-deleted songs, restorable                 |
-| `karaoke:session`      | the session running right now, or `null`           |
-| `karaoke:history`      | summaries of finished sessions (newest first)      |
-| `karaoke:archive:<id>` | one finished session's full song list              |
+| Key                      | Holds                                              |
+| ------------------------ | -------------------------------------------------- |
+| `karaoke:live`           | hash of the sessions running right now, by code    |
+| `karaoke:s:<code>:songs` | one session's songs, by song id                    |
+| `karaoke:s:<code>:queue` | sorted set: that session's queue order             |
+| `karaoke:s:<code>:bin`   | sorted set: its recently-deleted songs (last 100)  |
+| `karaoke:past`           | sorted set of finished sessions, by end time       |
+| `karaoke:pastinfo`       | summaries of finished sessions                     |
+| `karaoke:archive:<id>`   | one finished session's full song list              |
+
+Data from the single-session version (`karaoke:queue`, `karaoke:deleted`,
+`karaoke:session`, `karaoke:history`) is moved into these keys automatically
+the first time the new version runs.
