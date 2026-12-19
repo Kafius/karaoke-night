@@ -42,14 +42,6 @@
   .closed { text-align:center; color:var(--mut); font-size:15px; line-height:1.6; padding:32px 20px; border:1px dashed var(--line); border-radius:18px; }
   .closed .big { font-size:34px; display:block; margin-bottom:10px; }
   .closed strong { color:var(--txt); font-weight:700; display:block; margin-bottom:6px; font-size:17px; }
-  .pick h2 { margin:0 0 6px; font-size:19px; font-weight:700; text-align:center; }
-  .pick p { margin:0 0 16px; color:var(--mut); font-size:14px; text-align:center; }
-  .room { display:flex; align-items:center; gap:12px; width:100%; text-align:left; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 16px; margin-bottom:10px; color:var(--txt); font:inherit; cursor:pointer; }
-  .room:active { transform:scale(0.985); }
-  .room .dot { width:8px; height:8px; flex-shrink:0; border-radius:50%; background:var(--ok); }
-  .room .n { flex:1; min-width:0; font-size:16px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .room .w { color:var(--mut); font-size:13px; white-space:nowrap; }
-  .switch { display:block; margin:6px auto 0; background:none; border:none; color:var(--mut); font-size:13px; text-decoration:underline; cursor:pointer; }
 </style>
 </head>
 <body>
@@ -59,13 +51,6 @@
     <h1>Karaoke Night</h1>
     <p id="tagline">Add your song and we'll call you up when it's your turn!</p>
     <div class="live" id="live" style="display:none"><span class="dot"></span><span id="livetxt"></span></div>
-    <button class="switch" id="switch" style="display:none">Wrong room? Pick another session</button>
-  </div>
-
-  <div class="pick" id="pick" style="display:none">
-    <h2>Which session are you at?</h2>
-    <p>More than one karaoke session is running right now.</p>
-    <div id="rooms"></div>
   </div>
 
   <div class="card" id="form" style="display:none">
@@ -89,90 +74,34 @@
 
   <div class="closed" id="closed" style="display:none">
     <span class="big">🎶</span>
-    <strong id="closed-title">No session running right now</strong>
-    <span id="closed-text">Hang tight — the host hasn't opened tonight's queue yet.<br />
-    This page will update on its own once they do.</span>
+    <strong>No session running right now</strong>
+    Hang tight — the host hasn't opened tonight's queue yet.<br />
+    This page will update on its own once they do.
   </div>
 </div>
 
 <script>
   var API = '/api/queue';
-  // ?s=<code> ties this page to one session. Without it (e.g. the printed
-  // table cards) the guest joins the only running session, or picks one.
-  var CODE = (new URLSearchParams(location.search).get('s') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  var fromLink = !!CODE;
-  function $(id){ return document.getElementById(id); }
-  function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
-
-  function setCode(code){
-    CODE = code || '';
-    var url = location.pathname + (CODE ? '?s=' + CODE : '');
-    try { history.replaceState(null, '', url); } catch(e) {}
-  }
-
-  function show(which){
-    $('form').style.display = which === 'form' ? 'block' : 'none';
-    $('closed').style.display = which === 'closed' ? 'block' : 'none';
-    $('pick').style.display = which === 'pick' ? 'block' : 'none';
-    $('live').style.display = which === 'form' ? 'inline-flex' : 'none';
-  }
+  var live = false;
 
   function paint(s){
-    s = s || {};
-    // No code yet: join the only live session, or let the guest pick.
-    if(!CODE && s.live){
-      if(s.live.length === 1){ setCode(s.live[0].id); }
-      else if(s.live.length > 1){ paintPicker(s.live); return; }
+    var open = !!(s && s.session);
+    live = open;
+    document.getElementById('form').style.display = open ? 'block' : 'none';
+    document.getElementById('closed').style.display = open ? 'none' : 'block';
+    document.getElementById('live').style.display = open ? 'inline-flex' : 'none';
+    document.getElementById('tagline').textContent = open
+      ? "Add your song and we'll call you up when it's your turn!"
+      : 'The queue opens when the host starts the session.';
+    if(open){
+      var n = s.waiting || 0;
+      document.getElementById('livetxt').textContent =
+        s.session.name + ' · ' + (n ? n + ' waiting' : 'no one waiting yet');
     }
-    if(!CODE && s.session) setCode(s.session.id);
-
-    var open = !!(s.session);
-    $('switch').style.display = (open && s.liveCount > 1) ? 'block' : 'none';
-    if(!open){
-      show('closed');
-      $('tagline').textContent = 'The queue opens when the host starts the session.';
-      if(CODE && fromLink){
-        $('closed-title').textContent = 'This session isn\'t running';
-        $('closed-text').innerHTML = 'It may have ended, or the link is off.<br />Ask the host for the current QR code.';
-      } else {
-        $('closed-title').textContent = 'No session running right now';
-        $('closed-text').innerHTML = 'Hang tight — the host hasn\'t opened tonight\'s queue yet.<br />This page will update on its own once they do.';
-      }
-      // A session we auto-joined has ended: go back to watching for any.
-      if(CODE && !fromLink) setCode('');
-      return;
-    }
-    show('form');
-    $('tagline').textContent = "Add your song and we'll call you up when it's your turn!";
-    var n = s.waiting || 0;
-    $('livetxt').textContent = s.session.name + ' · ' + (n ? n + ' waiting' : 'no one waiting yet');
   }
-
-  function paintPicker(live){
-    show('pick');
-    $('switch').style.display = 'none';
-    $('tagline').textContent = 'Pick your session, then add your song.';
-    $('rooms').innerHTML = live.map(function(r){
-      return '<button class="room" data-code="'+esc(r.id)+'">'
-        + '<span class="dot"></span><span class="n">'+esc(r.name)+'</span>'
-        + '<span class="w">'+(r.waiting ? r.waiting + ' waiting' : 'no one waiting')+'</span>'
-      + '</button>';
-    }).join('');
-  }
-
-  $('rooms').addEventListener('click', function(e){
-    var b = e.target.closest('button[data-code]'); if(!b) return;
-    setCode(b.getAttribute('data-code'));
-    fromLink = false;
-    poll();
-  });
-
-  $('switch').addEventListener('click', function(){
-    setCode(''); fromLink = false; poll();
-  });
 
   function poll(){
-    fetch(API + '?state=1' + (CODE ? '&s=' + encodeURIComponent(CODE) : ''))
+    fetch(API + '?state=1')
       .then(function(r){ return r.json(); })
       .then(paint)
       .catch(function(){});
@@ -186,25 +115,22 @@
     var msg = document.getElementById('msg');
     if(!singer || !song){ msg.style.color='#f87171'; msg.textContent='Add your name and a song first.'; return; }
     btn.disabled = true;
-    fetch(API, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({s:CODE,singer:singer,song:song,artist:artist}) })
+    fetch(API, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({singer:singer,song:song,artist:artist}) })
       .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, status:r.status, data:d}; }); })
       .then(function(res){
         btn.disabled = false;
         if(res.status === 409){
           // The host ended the session between page load and submit.
           msg.style.color='#f87171'; msg.textContent='The session just closed — hold that thought!';
-          poll();
+          paint({ session:null });
           return;
         }
         if(!res.ok){ msg.style.color='#f87171'; msg.textContent='Something went wrong — try again.'; return; }
         var queue = res.data.queue || [];
         document.getElementById('song').value=''; document.getElementById('artist').value='';
-        // Position = songs not yet sung, up to and including this one.
-        var addedId = res.data.added && res.data.added.id, pos = 0;
-        for(var i=0;i<queue.length;i++){ if(!queue[i].done) pos++; if(queue[i].id === addedId) break; }
-        var waiting = queue.filter(function(x){return !x.done;}).length;
+        var pos = queue.filter(function(x){return !x.done;}).length;
         msg.style.color='#34d399'; msg.textContent='✓ You\'re in! Position '+pos+'.';
-        $('livetxt').textContent = res.data.session.name + ' · ' + waiting + ' waiting';
+        paint({ session: res.data.session, waiting: pos });
         setTimeout(function(){ msg.textContent=''; }, 4000);
       })
       .catch(function(){ msg.style.color='#f87171'; msg.textContent='Something went wrong — try again.'; btn.disabled=false; });

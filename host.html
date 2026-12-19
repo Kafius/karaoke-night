@@ -13,8 +13,6 @@
   .top h1 { margin:0; font-size:22px; font-weight:800; }
   .top p { margin:2px 0 0; font-size:13px; color:var(--mut); }
   .reload { background:none; border:1px solid var(--line); color:var(--mut); border-radius:10px; padding:8px 14px; font-size:13px; cursor:pointer; }
-  .back { display:inline-block; color:var(--mut); text-decoration:none; font-size:14px; margin:-6px 0 14px; }
-  .back:hover { color:var(--txt); }
   .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:18px; }
   .stat { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px 14px; }
   .stat .l { font-size:12px; color:var(--mut); }
@@ -24,7 +22,7 @@
   .grid3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; margin-bottom:10px; }
   input { width:100%; background:var(--card2); border:1px solid var(--line); border-radius:10px; padding:12px; color:var(--txt); font-size:15px; outline:none; }
   input:focus { border-color:var(--acc); }
-  button.go, a.go { display:block; text-align:center; text-decoration:none; width:100%; border:none; border-radius:12px; padding:13px; font-size:15px; font-weight:700; color:#fff; background:linear-gradient(90deg,var(--acc),var(--acc2)); cursor:pointer; }
+  button.go { width:100%; border:none; border-radius:12px; padding:13px; font-size:15px; font-weight:700; color:#fff; background:linear-gradient(90deg,var(--acc),var(--acc2)); cursor:pointer; }
   .msg { text-align:center; font-size:13px; min-height:16px; margin-top:8px; font-weight:600; }
   h2.qh { font-size:18px; font-weight:700; margin:0 0 12px; }
   .item { display:flex; align-items:center; gap:10px; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin-bottom:9px; }
@@ -68,20 +66,6 @@
   .sess-off .startrow input { flex:1; }
   .sess-off .startrow button { width:auto; padding:12px 18px; white-space:nowrap; }
   .off-note { text-align:center; color:var(--mut); font-size:14px; padding:26px 20px; border:1px dashed var(--line); border-radius:14px; line-height:1.5; }
-  .off-note a { color:var(--acc); }
-
-  /* --- live sessions list (overview) --- */
-  .lcard { display:flex; align-items:center; gap:12px; background:var(--card); border:1px solid rgba(52,211,153,0.35); border-radius:14px; padding:12px 14px; margin-bottom:10px; }
-  .lcard .open { flex-shrink:0; text-decoration:none; color:#fff; font-size:14px; font-weight:700; border-radius:10px; padding:9px 16px; background:linear-gradient(90deg,var(--acc),var(--acc2)); }
-  .code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; letter-spacing:1px; color:var(--txt); font-weight:700; }
-
-  /* --- guest link box (one session) --- */
-  .guest { display:flex; gap:14px; align-items:center; }
-  .guest img { width:96px; height:96px; flex-shrink:0; border-radius:10px; background:#fff; padding:4px; }
-  .guest .gmeta { flex:1; min-width:0; }
-  .guest .l { font-size:12px; color:var(--mut); }
-  .guest .url { font-size:14px; font-weight:600; word-break:break-all; margin:3px 0 4px; }
-  .guest .gbtns { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
 
   /* --- past sessions --- */
   .hitem { background:var(--card); border:1px solid var(--line); border-radius:12px; margin-bottom:9px; overflow:hidden; }
@@ -97,20 +81,6 @@
   .hsongs .hs.was-del { opacity:0.45; }
   .hsongs .hs .flag { color:var(--mut); font-size:11px; }
   .hsongs .loading { color:var(--mut); font-size:13px; padding:4px 0; }
-
-  /* --- printable QR sign --- */
-  .printsign { display:none; }
-  @media print {
-    @page { margin:0.5in; }
-    body { background:#fff !important; color:#1c1530; padding:0; min-height:0; }
-    .wrap { display:none !important; }
-    .printsign { display:block; text-align:center; padding-top:24px; }
-    .printsign h1 { font-size:44px; margin:0; color:#7c2db8; }
-    .printsign h2 { font-size:26px; margin:10px 0 28px; font-weight:600; }
-    .printsign img { width:62%; max-width:420px; }
-    .printsign p { font-size:22px; margin:22px 0 6px; font-weight:700; }
-    .printsign .u { font-size:16px; color:#6b6480; }
-  }
 </style>
 </head>
 <body>
@@ -118,106 +88,62 @@
   <div class="top">
     <div>
       <h1>🎛️ Host console</h1>
-      <p id="subtitle">All sessions</p>
+      <p>Manage the live queue</p>
     </div>
     <button class="reload" id="reload">↻ Refresh</button>
   </div>
 
-  <!-- ========== Overview: every live session + history ========== -->
-  <div id="overview" style="display:none">
-    <div class="card sess">
-      <div class="sess-off">
-        <p>Start a session to open a queue. Each session gets its own guest link and QR code, and you can run as many at once as you like.</p>
-        <div class="startrow">
-          <input id="s-name" placeholder="Session name (optional)" autocomplete="off" />
-          <button class="go" id="start">▶ Start session</button>
-        </div>
-      </div>
+  <div class="card sess" id="sess"></div>
+
+  <div id="livearea">
+    <div class="stats">
+      <div class="stat"><div class="l">In queue</div><div class="v" id="s-wait">0</div></div>
+      <div class="stat"><div class="l">Sung</div><div class="v" id="s-done">0</div></div>
+      <div class="stat"><div class="l">Total</div><div class="v" id="s-total">0</div></div>
     </div>
 
-    <h2 class="qh">Live now <span class="delcnt" id="livecnt"></span></h2>
-    <div id="livelist"></div>
+    <div class="card">
+      <p class="ttl">+ Add a song</p>
+      <div class="grid3">
+        <input id="a-singer" placeholder="Singer" autocomplete="off" />
+        <input id="a-song" placeholder="Song title" autocomplete="off" />
+        <input id="a-artist" placeholder="Artist (optional)" autocomplete="off" />
+      </div>
+      <button class="go" id="add">Add to queue</button>
+      <div class="msg" id="amsg"></div>
+    </div>
 
-    <div id="histwrap" style="display:none">
-      <h2 class="qh" style="margin-top:32px">📼 Past sessions <span class="delcnt" id="histcnt"></span></h2>
-      <div id="hlist"></div>
+    <h2 class="qh">Queue</h2>
+    <div id="list"></div>
+    <button class="clear" id="clear">Clear entire queue</button>
+
+    <div id="delwrap" style="display:none">
+      <h2 class="qh" style="margin-top:28px">🗑 Recently deleted <span class="delcnt" id="delcnt"></span></h2>
+      <div id="dlist"></div>
+      <button class="clear" id="purgeall">Empty recently deleted</button>
+    </div>
+  </div>
+
+  <div id="offarea" style="display:none">
+    <div class="off-note">
+      No session is running.<br />
+      Start one above — guests can't add songs until you do.
     </div>
   </div>
 
-  <!-- ========== One session ========== -->
-  <div id="one" style="display:none">
-    <a class="back" href="/host">← All sessions</a>
-    <div class="card sess" id="sess"></div>
-
-    <div class="card guest" id="guestbox" style="display:none">
-      <img id="g-qr" alt="QR code for the guest link" />
-      <div class="gmeta">
-        <div class="l">Guests join at</div>
-        <div class="url" id="g-url"></div>
-        <div class="l">Session code <span class="code" id="g-code"></span></div>
-        <div class="gbtns">
-          <button class="act" id="g-copy">Copy link</button>
-          <button class="act" id="g-print">Print sign</button>
-        </div>
-      </div>
-    </div>
-
-    <div id="livearea" style="display:none">
-      <div class="stats">
-        <div class="stat"><div class="l">In queue</div><div class="v" id="s-wait">0</div></div>
-        <div class="stat"><div class="l">Sung</div><div class="v" id="s-done">0</div></div>
-        <div class="stat"><div class="l">Total</div><div class="v" id="s-total">0</div></div>
-      </div>
-
-      <div class="card">
-        <p class="ttl">+ Add a song</p>
-        <div class="grid3">
-          <input id="a-singer" placeholder="Singer" autocomplete="off" />
-          <input id="a-song" placeholder="Song title" autocomplete="off" />
-          <input id="a-artist" placeholder="Artist (optional)" autocomplete="off" />
-        </div>
-        <button class="go" id="add">Add to queue</button>
-        <div class="msg" id="amsg"></div>
-      </div>
-
-      <h2 class="qh">Queue</h2>
-      <div id="list"></div>
-      <button class="clear" id="clear">Clear entire queue</button>
-
-      <div id="delwrap" style="display:none">
-        <h2 class="qh" style="margin-top:28px">🗑 Recently deleted <span class="delcnt" id="delcnt"></span></h2>
-        <div id="dlist"></div>
-        <button class="clear" id="purgeall">Empty recently deleted</button>
-      </div>
-    </div>
-
-    <div id="offarea" style="display:none">
-      <div class="off-note">
-        This session isn't running — it has ended, or the code is wrong.<br />
-        Ended sessions are saved under Past sessions. <a href="/host">Back to all sessions</a>
-      </div>
-    </div>
+  <div id="histwrap" style="display:none">
+    <h2 class="qh" style="margin-top:32px">📼 Past sessions <span class="delcnt" id="histcnt"></span></h2>
+    <div id="hlist"></div>
   </div>
-</div>
-
-<!-- Printable QR sign: hidden on screen, the only thing on the page when printed. -->
-<div class="printsign" id="printsign">
-  <h1>🎤 Karaoke Night</h1>
-  <h2 id="p-name"></h2>
-  <img id="p-qr" alt="" />
-  <p>Scan to add your song</p>
-  <div class="u" id="p-url"></div>
 </div>
 
 <script>
   var API = '/api/queue';
-  var CODE = (new URLSearchParams(location.search).get('s') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   var editing = null;
-  var state = { session: null, queue: [], deleted: [], history: [], live: [] };
-  var expanded = {};  // session id -> expanded in the Past sessions list
+  var state = { session: null, queue: [], deleted: [], history: [] };
+  var open = {};      // session id -> expanded in the Past sessions list
   var archives = {};  // session id -> its full song list, once fetched
-  function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
-  function $(id){ return document.getElementById(id); }
+  function esc(s){return (s||'').replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
 
   function fmtTime(ts){ return new Date(ts).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}); }
   function fmtDate(ts){ return new Date(ts).toLocaleDateString([], {month:'short', day:'numeric'}); }
@@ -226,129 +152,69 @@
     if(m < 60) return m + 'm';
     return Math.floor(m/60) + 'h ' + (m%60) + 'm';
   }
-  function plural(n, w){ return n + ' ' + w + (n===1?'':'s'); }
-  function guestUrl(code){ return location.origin + '/?s=' + code; }
-
-  // ------------------------------------------------------------ overview --
-
-  function renderOverview(data){
-    if(!data || data.error) return;
-    if(data.live) state.live = data.live;
-    if(data.history) state.history = data.history;
-
-    var live = state.live;
-    $('livecnt').textContent = live.length ? '· ' + live.length : '';
-    $('livelist').innerHTML = live.length ? live.map(function(s){
-      return '<div class="lcard">'
-        + '<div class="dot"></div>'
-        + '<div class="sess-meta">'
-          + '<div class="sess-name">'+esc(s.name)+'</div>'
-          + '<div class="sess-sub">Code <span class="code">'+esc(s.id)+'</span> · started '+fmtTime(s.startedAt)+' ('+fmtSince(s.startedAt)+') · '
-            + s.waiting+' waiting · '+s.sung+' sung</div>'
-        + '</div>'
-        + '<a class="open" href="/host?s='+encodeURIComponent(s.id)+'">Open</a>'
-      + '</div>';
-    }).join('') : '<div class="empty">No sessions running. Start one above.</div>';
-
-    renderHistory();
-  }
-
-  function renderHistory(){
-    var hist = state.history;
-    var wrap = $('histwrap');
-    var box = $('hlist');
-    if(!hist.length){ wrap.style.display='none'; box.innerHTML=''; return; }
-    wrap.style.display='block';
-    $('histcnt').textContent = '· ' + hist.length;
-    box.innerHTML = hist.map(function(h){
-      var span = fmtDate(h.startedAt) + ' · ' + fmtTime(h.startedAt) + '–' + fmtTime(h.endedAt);
-      var counts = plural(h.total, 'song') + ' · ' + h.sung + ' sung'
-        + (h.removed ? ' · ' + h.removed + ' removed' : '');
-      return '<div class="hitem">'
-        + '<div class="hrow">'
-          + '<div class="cap">📼</div>'
-          + '<div class="meta">'
-            + '<div class="t">'+esc(h.name)+'</div>'
-            + '<div class="s">'+span+' · '+counts+'</div>'
-          + '</div>'
-          + '<button class="act" data-act="toggle" data-id="'+esc(h.id)+'" title="Show songs">'+(expanded[h.id]?'▴':'▾')+'</button>'
-          + '<button class="act" data-act="delhist" data-id="'+esc(h.id)+'" title="Delete permanently">🗑</button>'
-        + '</div>'
-        + (expanded[h.id] ? '<div class="hsongs">'+archiveHtml(h.id)+'</div>' : '')
-      + '</div>';
-    }).join('');
-  }
-
-  function archiveHtml(id){
-    var songs = archives[id];
-    if(!songs) return '<div class="loading">Loading…</div>';
-    if(!songs.length) return '<div class="loading">No songs in this session.</div>';
-    var n = 0;
-    return songs.map(function(x){
-      var cls = 'hs' + (x.done ? ' was-done' : '') + (x.deleted ? ' was-del' : '');
-      if(!x.deleted) n++;
-      return '<div class="'+cls+'">'
-        + '<span class="i">'+(x.deleted ? '—' : n)+'</span>'
-        + '<span class="n">'+esc(x.song)+(x.artist?' <span class="who">· '+esc(x.artist)+'</span>':'')
-          + ' <span class="who">— '+esc(x.singer)+'</span></span>'
-        + (x.deleted ? '<span class="flag">removed</span>' : (x.done ? '<span class="flag">✓</span>' : ''))
-      + '</div>';
-    }).join('');
-  }
-
-  function loadArchive(id){
-    if(archives[id]) { renderHistory(); return; }
-    fetch(API + '?archive=' + encodeURIComponent(id))
-      .then(function(r){ return r.ok ? r.json() : null; })
-      .then(function(d){ archives[id] = (d && d.songs) || []; renderHistory(); })
-      .catch(function(){ archives[id] = []; renderHistory(); });
-  }
-
-  // --------------------------------------------------------- one session --
 
   function render(data){
-    if(!data || (data.error && !('session' in data))) return;  // e.g. a rejected add — leave the view alone
-    state.session = data.session || null;
-    state.queue = data.queue || [];
-    state.deleted = data.deleted || [];
+    if(data && data.error) return;  // e.g. a rejected add — leave the view alone
+    state.session = (data && data.session) || null;
+    state.queue = (data && data.queue) || [];
+    state.deleted = (data && data.deleted) || [];
+    state.history = (data && data.history) || [];
+
     renderSession();
     renderQueue();
     renderDeleted();
+    renderHistory();
   }
 
   function renderSession(){
     var s = state.session;
-    var box = $('sess');
-    $('livearea').style.display = s ? 'block' : 'none';
-    $('guestbox').style.display = s ? 'flex' : 'none';
-    $('offarea').style.display = s ? 'none' : 'block';
-    box.style.display = s ? 'block' : 'none';
-    if(!s){ $('subtitle').textContent = 'Session ' + CODE; return; }
+    var box = document.getElementById('sess');
+    document.getElementById('livearea').style.display = s ? 'block' : 'none';
+    document.getElementById('offarea').style.display = s ? 'none' : 'block';
 
-    $('subtitle').textContent = s.name;
-    document.title = s.name + ' — host console';
-    box.className = 'card sess live';
-    var sung = state.queue.filter(function(x){return x.done;}).length;
-    box.innerHTML = '<div class="live-row">'
-      + '<div class="dot"></div>'
-      + '<div class="sess-meta">'
-        + '<div class="sess-name">'+esc(s.name)+'</div>'
-        + '<div class="sess-sub"><span class="tag">LIVE</span> · started '+fmtTime(s.startedAt)+' ('+fmtSince(s.startedAt)+') · '
-          + plural(state.queue.length, 'song')+' · '+sung+' sung</div>'
+    if(s){
+      box.className = 'card sess live';
+      var sung = state.queue.filter(function(x){return x.done;}).length;
+      box.innerHTML = '<div class="live-row">'
+        + '<div class="dot"></div>'
+        + '<div class="sess-meta">'
+          + '<div class="sess-name">'+esc(s.name)+'</div>'
+          + '<div class="sess-sub"><span class="tag">LIVE</span> · started '+fmtTime(s.startedAt)+' ('+fmtSince(s.startedAt)+') · '
+            + state.queue.length+' song'+(state.queue.length===1?'':'s')+' · '+sung+' sung</div>'
+        + '</div>'
+        + '<button class="act" data-act="rename" title="Rename session">✎</button>'
+        + '<button class="end" data-act="end">End session</button>'
+      + '</div>';
+      return;
+    }
+
+    // Keep whatever the host was typing when the 6s poll re-renders.
+    var prev = document.getElementById('s-name');
+    var typed = prev ? prev.value : '';
+    var hadFocus = prev && document.activeElement === prev;
+
+    box.className = 'card sess';
+    box.innerHTML = '<div class="sess-off">'
+      + '<p>No session running. Start one to open the queue for guests.</p>'
+      + '<div class="startrow">'
+        + '<input id="s-name" placeholder="Session name (optional)" autocomplete="off" />'
+        + '<button class="go" data-act="start">▶ Start session</button>'
       + '</div>'
-      + '<button class="act" data-act="rename" title="Rename session">✎</button>'
-      + '<button class="end" data-act="end">End session</button>'
     + '</div>';
+
+    var next = document.getElementById('s-name');
+    next.value = typed;
+    if(hadFocus) next.focus();
   }
 
   function renderQueue(){
     var queue = state.queue;
     var wait = queue.filter(function(x){return !x.done;}).length;
-    $('s-wait').textContent = wait;
-    $('s-done').textContent = queue.length - wait;
-    $('s-total').textContent = queue.length;
+    document.getElementById('s-wait').textContent = wait;
+    document.getElementById('s-done').textContent = queue.length - wait;
+    document.getElementById('s-total').textContent = queue.length;
 
-    var box = $('list');
+    var box = document.getElementById('list');
     if(!queue.length){ box.innerHTML = '<div class="empty">Queue is empty.</div>'; return; }
     box.innerHTML = queue.map(function(x,i){
       if(editing === x.id){
@@ -383,11 +249,11 @@
 
   function renderDeleted(){
     var deleted = state.deleted;
-    var wrap = $('delwrap');
-    var box = $('dlist');
+    var wrap = document.getElementById('delwrap');
+    var box = document.getElementById('dlist');
     if(!deleted.length){ wrap.style.display='none'; box.innerHTML=''; return; }
     wrap.style.display='block';
-    $('delcnt').textContent = '· ' + deleted.length;
+    document.getElementById('delcnt').textContent = '· ' + deleted.length;
     box.innerHTML = deleted.map(function(x){
       return '<div class="item done">'
         + '<div class="num" style="background:linear-gradient(135deg,#6b7280,#4b5563)">🗑</div>'
@@ -401,89 +267,101 @@
     }).join('');
   }
 
-  // ------------------------------------------------------------- network --
-
-  function load(){
-    var url = CODE ? API + '?s=' + encodeURIComponent(CODE) : API;
-    fetch(url).then(function(r){return r.json();}).then(CODE ? render : renderOverview).catch(function(){});
+  function renderHistory(){
+    var hist = state.history;
+    var wrap = document.getElementById('histwrap');
+    var box = document.getElementById('hlist');
+    if(!hist.length){ wrap.style.display='none'; box.innerHTML=''; return; }
+    wrap.style.display='block';
+    document.getElementById('histcnt').textContent = '· ' + hist.length;
+    box.innerHTML = hist.map(function(h){
+      var span = fmtDate(h.startedAt) + ' · ' + fmtTime(h.startedAt) + '–' + fmtTime(h.endedAt);
+      var counts = h.total + ' song' + (h.total===1?'':'s') + ' · ' + h.sung + ' sung'
+        + (h.removed ? ' · ' + h.removed + ' removed' : '');
+      return '<div class="hitem">'
+        + '<div class="hrow">'
+          + '<div class="cap">📼</div>'
+          + '<div class="meta">'
+            + '<div class="t">'+esc(h.name)+'</div>'
+            + '<div class="s">'+span+' · '+counts+'</div>'
+          + '</div>'
+          + '<button class="act" data-act="toggle" data-id="'+h.id+'" title="Show songs">'+(open[h.id]?'▴':'▾')+'</button>'
+          + '<button class="act" data-act="delhist" data-id="'+h.id+'" title="Delete permanently">🗑</button>'
+        + '</div>'
+        + (open[h.id] ? '<div class="hsongs">'+archiveHtml(h.id)+'</div>' : '')
+      + '</div>';
+    }).join('');
   }
 
-  // Every change in the session view is scoped to this session's code.
+  function archiveHtml(id){
+    var songs = archives[id];
+    if(!songs) return '<div class="loading">Loading…</div>';
+    if(!songs.length) return '<div class="loading">No songs in this session.</div>';
+    var n = 0;
+    return songs.map(function(x){
+      var cls = 'hs' + (x.done ? ' was-done' : '') + (x.deleted ? ' was-del' : '');
+      if(!x.deleted) n++;
+      return '<div class="'+cls+'">'
+        + '<span class="i">'+(x.deleted ? '—' : n)+'</span>'
+        + '<span class="n">'+esc(x.song)+(x.artist?' <span class="who">· '+esc(x.artist)+'</span>':'')
+          + ' <span class="who">— '+esc(x.singer)+'</span></span>'
+        + (x.deleted ? '<span class="flag">removed</span>' : (x.done ? '<span class="flag">✓</span>' : ''))
+      + '</div>';
+    }).join('');
+  }
+
+  function loadArchive(id){
+    if(archives[id]) { renderHistory(); return; }
+    fetch(API + '?archive=' + encodeURIComponent(id))
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(d){ archives[id] = (d && d.songs) || []; renderHistory(); })
+      .catch(function(){ archives[id] = []; renderHistory(); });
+  }
+
+  function load(){ fetch(API).then(function(r){return r.json();}).then(render).catch(function(){}); }
+
   function api(method, payload){
-    var p = Object.assign({ s: CODE }, payload || {});
-    return fetch(API, { method:method, headers:{'Content-Type':'application/json'}, body:JSON.stringify(p) })
-      .then(function(r){return r.json();})
-      .then(function(d){ if(CODE) render(d); else renderOverview(d); return d; })
-      .catch(function(){});
+    return fetch(API, { method:method, headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload||{}) })
+      .then(function(r){return r.json();}).then(render).catch(function(){});
   }
 
-  // ------------------------------------------------------------- actions --
-
-  $('reload').addEventListener('click', load);
-
-  $('start').addEventListener('click', function(){
-    var btn = this;
-    btn.disabled = true;
-    fetch(API, { method:'PATCH', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ action:'startSession', name: $('s-name').value.trim() }) })
-      .then(function(r){ return r.json(); })
-      .then(function(d){
-        btn.disabled = false;
-        if(d && d.session) location.href = '/host?s=' + encodeURIComponent(d.session.id);
-      })
-      .catch(function(){ btn.disabled = false; });
-  });
-  $('s-name').addEventListener('keydown', function(e){ if(e.key === 'Enter') $('start').click(); });
-
-  $('add').addEventListener('click', function(){
-    var singer=$('a-singer').value.trim();
-    var song=$('a-song').value.trim();
-    var artist=$('a-artist').value.trim();
-    var msg=$('amsg');
+  document.getElementById('add').addEventListener('click', function(){
+    var singer=document.getElementById('a-singer').value.trim();
+    var song=document.getElementById('a-song').value.trim();
+    var artist=document.getElementById('a-artist').value.trim();
+    var msg=document.getElementById('amsg');
     if(!singer||!song){ msg.style.color='#f87171'; msg.textContent='Add a singer and a song.'; return; }
-    api('POST',{singer:singer,song:song,artist:artist}).then(function(d){
-      if(!d || d.error){ msg.style.color='#f87171'; msg.textContent = d && d.error === 'no active session' ? 'This session has ended.' : 'Something went wrong — try again.'; return; }
-      $('a-singer').value=''; $('a-song').value=''; $('a-artist').value='';
+    api('POST',{singer:singer,song:song,artist:artist}).then(function(){
+      document.getElementById('a-singer').value=''; document.getElementById('a-song').value=''; document.getElementById('a-artist').value='';
       msg.style.color='#34d399'; msg.textContent='✓ Added.'; setTimeout(function(){msg.textContent='';},3000);
     });
   });
 
-  $('clear').addEventListener('click', function(){
+  document.getElementById('reload').addEventListener('click', load);
+
+  document.getElementById('clear').addEventListener('click', function(){
     if(confirm('Clear the entire queue? Songs move to "Recently deleted" so you can restore them.')) api('DELETE',{all:true});
   });
 
-  $('purgeall').addEventListener('click', function(){
+  document.getElementById('purgeall').addEventListener('click', function(){
     if(confirm('Permanently empty the recently-deleted list? This cannot be undone.')) api('DELETE',{action:'purgeAll'});
   });
 
-  $('g-copy').addEventListener('click', function(){
-    var btn = this, url = guestUrl(CODE);
-    function done(){ btn.textContent = '✓ Copied'; setTimeout(function(){ btn.textContent = 'Copy link'; }, 2000); }
-    if(navigator.clipboard) navigator.clipboard.writeText(url).then(done, function(){ prompt('Copy this link:', url); });
-    else prompt('Copy this link:', url);
-  });
-
-  // A one-page sign with the QR code, for a table or the wall. It's part of
-  // this page (hidden on screen, shown only when printing), so there's no
-  // pop-up for a browser to block.
-  $('g-print').addEventListener('click', function(){
-    var s = state.session; if(!s) return;
-    $('p-name').textContent = s.name;
-    var img = $('p-qr');
-    if(img.complete && img.naturalWidth) window.print();
-    else img.onload = function(){ img.onload = null; window.print(); };
-  });
-
-  // End / rename the session.
-  $('sess').addEventListener('click', function(e){
+  // Start / end / rename the session.
+  document.getElementById('sess').addEventListener('click', function(e){
     var btn = e.target.closest('button[data-act]'); if(!btn) return;
     var act = btn.getAttribute('data-act');
 
+    if(act==='start'){
+      var name = document.getElementById('s-name').value.trim();
+      api('PATCH',{action:'startSession', name:name});
+      return;
+    }
     if(act==='end'){
       var s = state.session; if(!s) return;
       var n = state.queue.length;
-      if(!confirm('End "'+s.name+'"?\n\nThe queue'+(n?' ('+plural(n,'song')+')':'')+' is cleared and the whole session is saved under "Past sessions". Other running sessions are not affected.')) return;
-      api('PATCH',{action:'endSession'}).then(function(){ location.href = '/host'; });
+      if(!confirm('End "'+s.name+'"?\n\nThe queue'+(n?' ('+n+' song'+(n===1?'':'s')+')':'')+' is cleared and the whole session is saved under "Past sessions".')) return;
+      api('PATCH',{action:'endSession'});
       return;
     }
     if(act==='rename'){
@@ -502,9 +380,9 @@
     if(act==='edit'){ editing=id; renderQueue(); return; }
     if(act==='cancel'){ editing=null; renderQueue(); return; }
     if(act==='save'){
-      var s=$('e-singer').value.trim();
-      var so=$('e-song').value.trim();
-      var ar=$('e-artist').value.trim();
+      var s=document.getElementById('e-singer').value.trim();
+      var so=document.getElementById('e-song').value.trim();
+      var ar=document.getElementById('e-artist').value.trim();
       if(!s||!so) return;
       editing=null; api('PATCH',{id:id,singer:s,song:so,artist:ar}); return;
     }
@@ -536,35 +414,22 @@
       api('DELETE',{action:'purge',id:id}); return;
     }
     if(act==='toggle'){
-      if(expanded[id]) { delete expanded[id]; renderHistory(); }
-      else { expanded[id]=true; loadArchive(id); renderHistory(); }
+      if(open[id]) { delete open[id]; renderHistory(); }
+      else { open[id]=true; loadArchive(id); renderHistory(); }
       return;
     }
     if(act==='delhist'){
       var h=state.history.find(function(x){return x.id===id;});
       var hl = h ? '"'+h.name+'"' : 'this session';
       if(!confirm('Permanently delete '+hl+' and its songs? This cannot be undone.')) return;
-      delete expanded[id]; delete archives[id];
+      delete open[id]; delete archives[id];
       api('DELETE',{action:'purgeSession',id:id}); return;
     }
   }
 
-  $('list').addEventListener('click', onAction);
-  $('dlist').addEventListener('click', onAction);
-  $('hlist').addEventListener('click', onAction);
-
-  // ---------------------------------------------------------------- boot --
-
-  if(CODE){
-    $('one').style.display = 'block';
-    $('g-url').textContent = guestUrl(CODE).replace(/^https?:\/\//, '');
-    $('g-code').textContent = CODE;
-    $('g-qr').src = '/api/qr?s=' + encodeURIComponent(CODE);
-    $('p-qr').src = '/api/qr?s=' + encodeURIComponent(CODE);
-    $('p-url').textContent = 'or go to ' + guestUrl(CODE).replace(/^https?:\/\//, '');
-  } else {
-    $('overview').style.display = 'block';
-  }
+  document.getElementById('list').addEventListener('click', onAction);
+  document.getElementById('dlist').addEventListener('click', onAction);
+  document.getElementById('hlist').addEventListener('click', onAction);
 
   load();
   setInterval(function(){ if(!editing) load(); }, 6000);
